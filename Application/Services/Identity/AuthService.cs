@@ -53,6 +53,10 @@ namespace Application.Services.Identity
             var otpCode = RandomNumberGenerator.GetInt32(10000, 99999).ToString();
             var expiration = TimeSpan.FromMinutes(2);
 
+            Console.WriteLine($"=========================================");
+            Console.WriteLine($"[DEV MODE] OTP Code for {dto.Mobile} is: {otpCode}");
+            Console.WriteLine($"=========================================");
+
             await _otpCacheService.SetOtpAsync(dto.Mobile, otpCode, expiration);
             await _messageService.SendToMobileAsync(dto.Mobile, $"کد تأیید شما: {otpCode}\nاین کد تا ۲ دقیقه معتبر است.");
         }
@@ -84,7 +88,8 @@ namespace Application.Services.Identity
                     _userRepository.Update(existingUser);
                     await _userRepository.SaveChangesAsync();
                 }
-                throw new UnauthorizedAccessException("کد تأیید نامعتبر یا منقضی شده است.");
+                // اصلاح: استفاده از DomainException به جای UnauthorizedAccessException
+                throw new DomainException("کد تأیید نامعتبر یا منقضی شده است.", "Auth", "OtpCode");
             }
 
             if (person is null)
@@ -122,13 +127,9 @@ namespace Application.Services.Identity
         /// </summary>
         public async Task RequestAdminOtpAsync(RequestOtpDto dto)
         {
-            // دریافت کاربر همراه با نقش‌ها
             var user = await _userRepository.GetByMobileWithRolesAsync(dto.Mobile);
-
-            // بررسی وجود کاربر و داشتن حداقل یک نقش سیستمی
             bool isAdmin = user?.HasSystemRole() ?? false;
 
-            // همیشه پیام موفقیت نمایش می‌دهیم تا مهاجم نفهمد این شماره ادمین است یا خیر
             if (!isAdmin)
             {
                 return; // خروج زودرس با پیام موفقیت کاذب در کنترلر
@@ -150,7 +151,8 @@ namespace Application.Services.Identity
 
             if (user == null || !user.HasSystemRole())
             {
-                throw new UnauthorizedAccessException("کد تأیید نامعتبر یا منقضی شده است.");
+                // اصلاح: استفاده از DomainException برای جلوگیری از فاش شدن اطلاعات
+                throw new DomainException("درخواست نامعتبر است.", "Auth", "User");
             }
 
             var cachedOtp = await _otpCacheService.GetOtpAsync(dto.Mobile);
@@ -161,19 +163,19 @@ namespace Application.Services.Identity
                 _userRepository.Update(user);
                 await _userRepository.SaveChangesAsync();
 
-                throw new UnauthorizedAccessException("کد تأیید نامعتبر یا منقضی شده است.");
+                // اصلاح: استفاده از DomainException
+                throw new DomainException("درخواست نامعتبر است.", "Auth", "OtpCode");
             }
 
-            // پاک کردن OTP از کش پس از استفاده موفق
             await _otpCacheService.RemoveOtpAsync(dto.Mobile);
 
-            // تولید توکن موقت ۵ دقیقه‌ای
             var stepToken = await _tokenService.GenerateStepTokenAsync(user);
 
             return new StepTokenResultDto
             {
                 StepToken = stepToken,
-                Expiration = DateTime.UtcNow.AddMinutes(5)
+                Expiration = DateTime.UtcNow.AddMinutes(5),
+                HasPassword = !string.IsNullOrEmpty(user.PasswordHash)
             };
         }
 
@@ -182,37 +184,33 @@ namespace Application.Services.Identity
         /// </summary>
         public async Task<TokenResultDto> AdminPasswordLoginAsync(AdminPasswordLoginDto dto)
         {
-            // ۱. اعتبارسنجی توکن موقت (بررسی امضا، انقضا، هدف و تطابق موبایل)
             var userId = await _tokenService.ValidateStepTokenAsync(dto.StepToken, dto.Mobile);
 
-            // ۲. دریافت کاربر همراه با نقش‌ها (برای بررسی HasSystemRole)
             var user = await _userRepository.GetByIdWithRolesAsync(userId);
             if (user == null || !user.HasSystemRole())
             {
-                throw new UnauthorizedAccessException("کاربر یافت نشد یا دسترسی لازم را ندارد.");
+                // اصلاح: پیام مبهم برای امنیت
+                throw new DomainException("درخواست نامعتبر است.", "Auth", "User");
             }
 
-            // ۳. بررسی قفل بودن حساب
             if (user.IsLockedOut())
             {
                 throw new ConflictException("حساب کاربری شما به دلیل تلاش‌های ناموفق متعدد موقتاً قفل شده است.", DomainConcept.User, nameof(User));
             }
 
-            // ۴. اعتبارسنجی رمز عبور
             if (string.IsNullOrEmpty(user.PasswordHash) || !_passwordHasher.VerifyPassword(dto.Password, user.PasswordHash))
             {
                 user.IncrementAccessFailedCount(user.Id);
                 _userRepository.Update(user);
                 await _userRepository.SaveChangesAsync();
 
-                throw new UnauthorizedAccessException("رمز عبور نامعتبر است.");
+                // اصلاح: استفاده از DomainException
+                throw new DomainException("رمز عبور نامعتبر است.", "Auth", "Password");
             }
 
-            // ۵. ورود موفق: ریست کردن خطاها و ثبت لاگین
             user.ResetAccessFailedCount(user.Id);
             user.RecordLogin(ipAddress: "127.0.0.1", updateBy: user.Id);
 
-            // ۶. تولید توکن‌های اصلی و ذخیره Refresh Token
             var tokenResult = await _tokenService.GenerateTokensAsync(user);
             user.SetRefreshToken(tokenResult.RefreshToken, tokenResult.RefreshTokenExpiration, user.Id);
 
@@ -220,6 +218,84 @@ namespace Application.Services.Identity
             await _userRepository.SaveChangesAsync();
 
             return tokenResult;
+        }
+
+        /// <summary>
+        /// تنظیم رمز عبور در اولین ورود (زمانی که کاربر رمز عبور ندارد)
+        /// یا ورود عادی اگر کاربر رمز دارد
+        /// </summary>
+        public async Task<TokenResultDto> SetFirstPasswordAsync(SetFirstPasswordDto dto)
+        {
+            long userId;
+            try
+            {
+                userId = await _tokenService.ValidateStepTokenAsync(dto.StepToken, dto.Mobile);
+            }
+            catch
+            {
+                // اصلاح: استفاده از DomainException به جای UnauthorizedAccessException
+                throw new DomainException("درخواست نامعتبر است.", "Auth", "StepToken");
+            }
+
+            var user = await _userRepository.GetByIdWithRolesAsync(userId);
+            if (user == null || !user.HasSystemRole())
+            {
+                // اصلاح: استفاده از DomainException
+                throw new DomainException("درخواست نامعتبر است.", "Auth", "User");
+            }
+
+            if (user.IsLockedOut())
+            {
+                throw new ConflictException("حساب کاربری شما به دلیل تلاش‌های ناموفق متعدد موقتاً قفل شده است.", DomainConcept.User, nameof(User));
+            }
+
+            if (!string.IsNullOrEmpty(user.PasswordHash))
+            {
+                // کاربر رمز دارد → بررسی رمز و لاگین عادی
+                if (!_passwordHasher.VerifyPassword(dto.Password, user.PasswordHash))
+                {
+                    user.IncrementAccessFailedCount(user.Id);
+                    _userRepository.Update(user);
+                    await _userRepository.SaveChangesAsync();
+
+                    // اصلاح: استفاده از DomainException
+                    throw new DomainException("رمز عبور نامعتبر است.", "Auth", "Password");
+                }
+
+                user.ResetAccessFailedCount(user.Id);
+                user.RecordLogin(ipAddress: "127.0.0.1", updateBy: user.Id);
+
+                var tokenResult = await _tokenService.GenerateTokensAsync(user);
+                user.SetRefreshToken(tokenResult.RefreshToken, tokenResult.RefreshTokenExpiration, user.Id);
+
+                _userRepository.Update(user);
+                await _userRepository.SaveChangesAsync();
+
+                return tokenResult;
+            }
+            else
+            {
+                // کاربر رمز ندارد → تنظیم رمز اولیه
+                if (dto.Password != dto.ConfirmPassword)
+                {
+                    // اصلاح: استفاده از DomainException با نام خاصیت دقیق‌تر
+                    throw new DomainException("رمز عبور و تکرار آن مطابقت ندارند.", "User", "ConfirmPassword");
+                }
+
+                var hashedPassword = _passwordHasher.HashPassword(dto.Password);
+                user.SetPasswordHash(hashedPassword, user.Id);
+
+                user.ResetAccessFailedCount(user.Id);
+                user.RecordLogin(ipAddress: "127.0.0.1", updateBy: user.Id);
+
+                var tokenResult = await _tokenService.GenerateTokensAsync(user);
+                user.SetRefreshToken(tokenResult.RefreshToken, tokenResult.RefreshTokenExpiration, user.Id);
+
+                _userRepository.Update(user);
+                await _userRepository.SaveChangesAsync();
+
+                return tokenResult;
+            }
         }
 
         /// <summary>
@@ -231,7 +307,8 @@ namespace Application.Services.Identity
 
             if (user is null || user.Id != dto.UserId || !user.IsRefreshTokenValid(dto.RefreshToken))
             {
-                throw new UnauthorizedAccessException("توکن نوسازی نامعتبر است یا منقضی شده است.");
+                // اصلاح: استفاده از DomainException به جای UnauthorizedAccessException
+                throw new DomainException("توکن نوسازی نامعتبر است یا منقضی شده است.", "Auth", "RefreshToken");
             }
 
             var newTokenResult = await _tokenService.GenerateTokensAsync(user);
@@ -249,11 +326,16 @@ namespace Application.Services.Identity
         public async Task LogoutAsync()
         {
             if (!_currentUserService.IsAuthenticated)
-                throw new UnauthorizedAccessException("کاربر احراز هویت نشده است.");
+            {
+                // اصلاح: استفاده از DomainException
+                throw new DomainException("کاربر احراز هویت نشده است.", "Auth", "User");
+            }
 
             var user = await _userRepository.GetByIdAsync(_currentUserService.UserId);
             if (user is null)
+            {
                 throw new NotFoundException("کاربر یافت نشد.", DomainConcept.User, nameof(User));
+            }
 
             user.RemoveRefreshToken(user.Id);
 
@@ -267,15 +349,22 @@ namespace Application.Services.Identity
         public async Task<UserProfileDto> GetCurrentProfileAsync()
         {
             if (!_currentUserService.IsAuthenticated)
-                throw new UnauthorizedAccessException("کاربر احراز هویت نشده است.");
+            {
+                // اصلاح: استفاده از DomainException
+                throw new DomainException("کاربر احراز هویت نشده است.", "Auth", "User");
+            }
 
             var user = await _userRepository.GetByIdAsync(_currentUserService.UserId);
             if (user is null)
+            {
                 throw new NotFoundException("کاربر یافت نشد.", DomainConcept.User, nameof(User));
+            }
 
             var person = await _personRepository.GetByIdAsync(user.PersonId);
             if (person is null)
+            {
                 throw new NotFoundException("اطلاعات شخص یافت نشد.", DomainConcept.Person, nameof(Person));
+            }
 
             return person.ToDto();
         }

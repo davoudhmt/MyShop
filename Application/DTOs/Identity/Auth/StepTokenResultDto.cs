@@ -14,5 +14,11 @@
         /// زمان انقضای توکن موقت
         /// </summary>
         public DateTime Expiration { get; set; }
+
+        /// <summary>
+        /// آیا کاربر قبلاً رمز عبور تنظیم کرده است یا نه
+        /// (برای نمایش فرم مناسب در فرانت‌اند)
+        /// </summary>
+        public bool HasPassword { get; set; }
     }
 }

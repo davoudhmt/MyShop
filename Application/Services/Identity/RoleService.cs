@@ -21,6 +21,7 @@ namespace Application.Services.Identity
     {
         private readonly ICurrentUserService _currentUserService;
         private readonly IRoleRepository _roleRepository;
+        private readonly IPermissionRepository _permissionRepository;
 
         /// <summary>
         /// سازنده سرویس نقش و مقداردهی وابستگی‌ها
@@ -29,10 +30,12 @@ namespace Application.Services.Identity
         /// <param name="roleRepository">ریپازیتوری نقش</param>
         public RoleService(
             ICurrentUserService currentUserService,
-            IRoleRepository roleRepository)
+            IRoleRepository roleRepository,
+            IPermissionRepository permissionRepository)
         {
             _currentUserService = currentUserService;
             _roleRepository = roleRepository;
+            _permissionRepository = permissionRepository;
         }
 
         /// <summary>
@@ -180,6 +183,52 @@ namespace Application.Services.Identity
 
             _roleRepository.Update(role);
             await _roleRepository.SaveChangesAsync();
+        }
+
+        /// <summary>
+        /// تخصیص یک مجوز به نقش (بر اساس نام مجوز)
+        /// </summary>
+        public async Task AssignPermissionAsync(long roleId, string permissionName)
+        {
+            // ۱. بررسی وجود نقش
+            var role = await _roleRepository.GetByIdAsync(roleId);
+            if (role is null)
+                throw new NotFoundException($"نقش با شناسه {roleId} یافت نشد.", DomainConcept.Role, nameof(Role.Id));
+
+            // ۲. یافتن مجوز بر اساس نام (تبدیل Name به Id)
+            var permission = await _permissionRepository.GetByNameAsync(permissionName);
+            if (permission is null)
+                throw new NotFoundException($"مجوز با نام '{permissionName}' یافت نشد.", DomainConcept.Permission, nameof(Permission.Name));
+
+            // ۳. بررسی تکراری نبودن تخصیص
+            if (await _roleRepository.HasPermissionAsync(roleId, permission.Id))
+                throw new ConflictException($"مجوز '{permissionName}' قبلاً به این نقش تخصیص داده شده است.", DomainConcept.RolePermission, nameof(permissionName));
+
+            // ۴. افزودن به دیتابیس
+            await _roleRepository.AddPermissionToRoleAsync(roleId, permission.Id, _currentUserService.UserId);
+        }
+
+        /// <summary>
+        /// حذف یک مجوز از نقش (بر اساس نام مجوز)
+        /// </summary>
+        public async Task RemovePermissionAsync(long roleId, string permissionName)
+        {
+            // ۱. بررسی وجود نقش
+            var role = await _roleRepository.GetByIdAsync(roleId);
+            if (role is null)
+                throw new NotFoundException($"نقش با شناسه {roleId} یافت نشد.", DomainConcept.Role, nameof(Role.Id));
+
+            // ۲. یافتن مجوز بر اساس نام
+            var permission = await _permissionRepository.GetByNameAsync(permissionName);
+            if (permission is null)
+                throw new NotFoundException($"مجوز با نام '{permissionName}' یافت نشد.", DomainConcept.Permission, nameof(Permission.Name));
+
+            // ۳. بررسی وجود ارتباط (برای جلوگیری از خطای حذف ناموجود)
+            if (!await _roleRepository.HasPermissionAsync(roleId, permission.Id))
+                throw new NotFoundException($"مجوز '{permissionName}' به این نقش تخصیص داده نشده است.", DomainConcept.RolePermission, nameof(permissionName));
+
+            // ۴. حذف از دیتابیس
+            await _roleRepository.RemovePermissionFromRoleAsync(roleId, permission.Id);
         }
     }
 }

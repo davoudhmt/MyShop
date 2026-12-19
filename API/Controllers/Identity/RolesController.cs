@@ -134,5 +134,30 @@ namespace API.Controllers.Identity
             await _roleService.DeactivateAsync(id);
             return Ok(new { message = "نقش با موفقیت غیرفعال شد." });
         }
+
+        /// <summary>
+        /// تخصیص یک مجوز به نقش
+        /// </summary>
+        [HttpPost("{roleId:long}/permissions")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ExceptionResponse), StatusCodes.Status404NotFound)]
+        [ProducesResponseType(typeof(ExceptionResponse), StatusCodes.Status409Conflict)]
+        public async Task<IActionResult> AssignPermission(long roleId, [FromBody] AssignPermissionDto dto)
+        {
+            await _roleService.AssignPermissionAsync(roleId, dto.PermissionName);
+            return Ok(new { message = $"مجوز '{dto.PermissionName}' با موفقیت به نقش تخصیص داده شد." });
+        }
+
+        /// <summary>
+        /// حذف یک مجوز از نقش
+        /// </summary>
+        [HttpDelete("{roleId:long}/permissions/{permissionName}")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ExceptionResponse), StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> RemovePermission(long roleId, string permissionName)
+        {
+            await _roleService.RemovePermissionAsync(roleId, permissionName);
+            return Ok(new { message = $"مجوز '{permissionName}' با موفقیت از نقش حذف شد." });
+        }
     }
 }

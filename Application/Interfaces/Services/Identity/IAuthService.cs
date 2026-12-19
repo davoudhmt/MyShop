@@ -42,6 +42,13 @@ namespace Application.Interfaces.Services.Identity
         Task<TokenResultDto> AdminPasswordLoginAsync(AdminPasswordLoginDto dto);
 
         /// <summary>
+        /// تنظیم رمز عبور در اولین ورود (زمانی که کاربر رمز عبور ندارد)
+        /// </summary>
+        /// <param name="dto">شامل شماره موبایل، رمز عبور و توکن موقت</param>
+        /// <returns>شامل توکن دسترسی و توکن نوسازی اصلی</returns>
+        Task<TokenResultDto> SetFirstPasswordAsync(SetFirstPasswordDto dto);
+
+        /// <summary>
         /// نوسازی توکن دسترسی و توکن نوسازی (Refresh Token Rotation)
         /// </summary>
         /// <param name="dto">شناسه کاربر و توکن نوسازی فعلی</param>

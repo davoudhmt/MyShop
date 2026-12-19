@@ -20,6 +20,8 @@ namespace Application.Services.Identity
         private readonly ICurrentUserService _currentUserService;
         private readonly IUserRepository _userRepository;
 
+        private readonly IRoleRepository _roleRepository;
+
         /// <summary>
         /// سازنده سرویس کاربر و مقداردهی وابستگی‌ها
         /// </summary>
@@ -27,10 +29,12 @@ namespace Application.Services.Identity
         /// <param name="userRepository">ریپازیتوری کاربر</param>
         public UserService(
             ICurrentUserService currentUserService,
-            IUserRepository userRepository)
+            IUserRepository userRepository,
+            IRoleRepository roleRepository)
         {
             _currentUserService = currentUserService;
             _userRepository = userRepository;
+            _roleRepository = roleRepository;
         }
 
         /// <summary>
@@ -60,6 +64,52 @@ namespace Application.Services.Identity
         {
             var user = await _userRepository.GetByIdAsync(id);
             return user?.ToDto();
+        }
+
+        /// <summary>
+        /// تخصیص یک نقش به کاربر (بر اساس نام نقش)
+        /// </summary>
+        public async Task AssignRoleAsync(long userId, string roleName)
+        {
+            // ۱. بررسی وجود کاربر
+            var user = await _userRepository.GetByIdAsync(userId);
+            if (user is null)
+                throw new NotFoundException($"کاربر با شناسه {userId} یافت نشد.", DomainConcept.User, nameof(User.Id));
+
+            // ۲. یافتن نقش بر اساس نام (تبدیل Name به Id)
+            var role = await _roleRepository.GetByNameAsync(roleName);
+            if (role is null)
+                throw new NotFoundException($"نقش با نام '{roleName}' یافت نشد.", DomainConcept.Role, nameof(Role.Name));
+
+            // ۳. بررسی تکراری نبودن تخصیص نقش
+            if (await _userRepository.HasRoleAsync(userId, role.Id))
+                throw new ConflictException($"نقش '{roleName}' قبلاً به این کاربر تخصیص داده شده است.", DomainConcept.UserRole, nameof(roleName));
+
+            // ۴. افزودن به دیتابیس
+            await _userRepository.AddRoleToUserAsync(userId, role.Id, _currentUserService.UserId);
+        }
+
+        /// <summary>
+        /// حذف یک نقش از کاربر (بر اساس نام نقش)
+        /// </summary>
+        public async Task RemoveRoleAsync(long userId, string roleName)
+        {
+            // ۱. بررسی وجود کاربر
+            var user = await _userRepository.GetByIdAsync(userId);
+            if (user is null)
+                throw new NotFoundException($"کاربر با شناسه {userId} یافت نشد.", DomainConcept.User, nameof(User.Id));
+
+            // ۲. یافتن نقش بر اساس نام
+            var role = await _roleRepository.GetByNameAsync(roleName);
+            if (role is null)
+                throw new NotFoundException($"نقش با نام '{roleName}' یافت نشد.", DomainConcept.Role, nameof(Role.Name));
+
+            // ۳. بررسی وجود ارتباط (برای جلوگیری از خطای حذف ناموجود)
+            if (!await _userRepository.HasRoleAsync(userId, role.Id))
+                throw new NotFoundException($"نقش '{roleName}' به این کاربر تخصیص داده نشده است.", DomainConcept.UserRole, nameof(roleName));
+
+            // ۴. حذف از دیتابیس
+            await _userRepository.RemoveRoleFromUserAsync(userId, role.Id);
         }
 
         /// <summary>

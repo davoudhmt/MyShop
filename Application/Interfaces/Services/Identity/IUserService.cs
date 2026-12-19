@@ -25,6 +25,20 @@ namespace Application.Interfaces.Services.Identity
         Task<UserDto?> GetByIdAsync(long id);
 
         /// <summary>
+        /// تخصیص یک نقش به کاربر (بر اساس نام نقش)
+        /// </summary>
+        /// <param name="userId">شناسه کاربر</param>
+        /// <param name="roleName">نام نقش (مثلاً "Admin" یا "Seller")</param>
+        Task AssignRoleAsync(long userId, string roleName);
+
+        /// <summary>
+        /// حذف یک نقش از کاربر (بر اساس نام نقش)
+        /// </summary>
+        /// <param name="userId">شناسه کاربر</param>
+        /// <param name="roleName">نام نقش (مثلاً "Admin" یا "Seller")</param>
+        Task RemoveRoleAsync(long userId, string roleName);
+
+        /// <summary>
         /// حذف منطقی کاربر
         /// </summary>
         /// <param name="id">شناسه کاربر</param>

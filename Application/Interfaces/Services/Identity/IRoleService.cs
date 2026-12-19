@@ -62,5 +62,19 @@ namespace Application.Interfaces.Services.Identity
         /// </summary>
         /// <param name="id">شناسه نقش</param>
         Task DeactivateAsync(long id);
+
+        /// <summary>
+        /// تخصیص یک مجوز به نقش (بر اساس نام مجوز)
+        /// </summary>
+        /// <param name="roleId">شناسه نقش</param>
+        /// <param name="permissionName">نام مجوز (مثلاً "products.view")</param>
+        Task AssignPermissionAsync(long roleId, string permissionName);
+
+        /// <summary>
+        /// حذف یک مجوز از نقش (بر اساس نام مجوز)
+        /// </summary>
+        /// <param name="roleId">شناسه نقش</param>
+        /// <param name="permissionName">نام مجوز (مثلاً "products.view")</param>
+        Task RemovePermissionAsync(long roleId, string permissionName);
     }
 }

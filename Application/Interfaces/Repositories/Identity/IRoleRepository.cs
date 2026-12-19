@@ -40,6 +40,29 @@ namespace Application.Interfaces.Repositories.Identity
         Task<Role?> GetByNameAsync(string name);
 
         /// <summary>
+        /// افزودن یک مجوز به نقش
+        /// </summary>
+        /// <param name="roleId">شناسه نقش</param>
+        /// <param name="permissionId">شناسه مجوز</param>
+        /// <param name="createBy">شناسه کاربر ایجادکننده</param>
+        Task AddPermissionToRoleAsync(long roleId, long permissionId, long createBy);
+
+        /// <summary>
+        /// حذف یک مجوز از نقش
+        /// </summary>
+        /// <param name="roleId">شناسه نقش</param>
+        /// <param name="permissionId">شناسه مجوز</param>
+        Task RemovePermissionFromRoleAsync(long roleId, long permissionId);
+
+        /// <summary>
+        /// بررسی وجود یک مجوز برای نقش
+        /// </summary>
+        /// <param name="roleId">شناسه نقش</param>
+        /// <param name="permissionId">شناسه مجوز</param>
+        /// <returns>در صورت وجود ارتباط، true و در غیر این صورت false</returns>
+        Task<bool> HasPermissionAsync(long roleId, long permissionId);
+
+        /// <summary>
         /// افزودن نقش جدید
         /// </summary>
         /// <param name="role">موجودیت نقش</param>

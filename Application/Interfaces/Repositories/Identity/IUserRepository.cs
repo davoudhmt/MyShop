@@ -1,11 +1,13 @@
 ﻿using Application.DTOs.Common;
 using Application.DTOs.Identity.User;
 using Domain.Entities.Identity;
+using System.Threading.Tasks;
 
 namespace Application.Interfaces.Repositories.Identity
 {
     /// <summary>
     /// واسط ریپازیتوری کاربر (User)
+    /// مسئولیت عملیات CRUD و کوئری‌های مرتبط با کاربران سیستم
     /// </summary>
     public interface IUserRepository
     {
@@ -19,6 +21,8 @@ namespace Application.Interfaces.Repositories.Identity
         /// <summary>
         /// دریافت کاربر بر اساس شناسه
         /// </summary>
+        /// <param name="id">شناسه کاربر</param>
+        /// <returns>کاربر یافت شده یا null</returns>
         Task<User?> GetByIdAsync(long id);
 
         /// <summary>
@@ -50,18 +54,38 @@ namespace Application.Interfaces.Repositories.Identity
         Task<User?> GetByIdWithRolesAsync(long id);
 
         /// <summary>
-        /// افزودن نقش به کاربر
+        /// افزودن یک نقش به کاربر
         /// </summary>
-        Task AddRoleToUserAsync(long userId, long roleId);
+        /// <param name="userId">شناسه کاربر</param>
+        /// <param name="roleId">شناسه نقش</param>
+        /// <param name="createBy">شناسه کاربر ایجادکننده</param>
+        Task AddRoleToUserAsync(long userId, long roleId, long createBy);
+
+        /// <summary>
+        /// حذف یک نقش از کاربر
+        /// </summary>
+        /// <param name="userId">شناسه کاربر</param>
+        /// <param name="roleId">شناسه نقش</param>
+        Task RemoveRoleFromUserAsync(long userId, long roleId);
+
+        /// <summary>
+        /// بررسی وجود یک نقش برای کاربر
+        /// </summary>
+        /// <param name="userId">شناسه کاربر</param>
+        /// <param name="roleId">شناسه نقش</param>
+        /// <returns>در صورت وجود ارتباط، true و در غیر این صورت false</returns>
+        Task<bool> HasRoleAsync(long userId, long roleId);
 
         /// <summary>
         /// افزودن کاربر جدید
         /// </summary>
+        /// <param name="user">موجودیت کاربر</param>
         Task AddAsync(User user);
 
         /// <summary>
-        /// به‌روزرسانی کاربر
+        /// به‌روزرسانی کاربر موجود
         /// </summary>
+        /// <param name="user">موجودیت کاربر با تغییرات</param>
         void Update(User user);
 
         /// <summary>

@@ -92,6 +92,20 @@ namespace API.Controllers.Identity
         }
 
         /// <summary>
+        /// تنظیم رمز عبور در اولین ورود (زمانی که کاربر رمز عبور ندارد)
+        /// </summary>
+        [HttpPost("set-first-password")]
+        [ProducesResponseType(typeof(TokenResultDto), StatusCodes.Status200OK)]
+        [ProducesResponseType(typeof(ExceptionResponse), StatusCodes.Status400BadRequest)]
+        [ProducesResponseType(typeof(ExceptionResponse), StatusCodes.Status401Unauthorized)]
+        [ProducesResponseType(typeof(ExceptionResponse), StatusCodes.Status409Conflict)]
+        public async Task<IActionResult> SetFirstPassword([FromBody] SetFirstPasswordDto dto)
+        {
+            var tokenResult = await _authService.SetFirstPasswordAsync(dto);
+            return Ok(tokenResult);
+        }
+
+        /// <summary>
         /// نوسازی توکن دسترسی و توکن نوسازی (Refresh Token Rotation)
         /// </summary>
         [HttpPost("refresh-token")]

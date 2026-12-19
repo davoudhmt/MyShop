@@ -1,0 +1,33 @@
+<div class="permissions-container">
+  <h2>لیست مجوزها</h2>
+  
+  <!-- نمایش Loading -->
+  <div *ngIf="isLoading" class="loading">
+    در حال بارگذاری...
+  </div>
+  
+  <!-- نمایش لیست مجوزها -->
+  <table *ngIf="!isLoading && permissions.length > 0" class="permissions-table">
+    <thead>
+      <tr>
+        <th>شناسه</th>
+        <th>نام</th>
+        <th>نام نمایشی</th>
+        <th>ماژول</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr *ngFor="let permission of permissions">
+        <td>{{ permission.id }}</td>
+        <td>{{ permission.name }}</td>
+        <td>{{ permission.displayName }}</td>
+        <td>{{ permission.module }}</td>
+      </tr>
+    </tbody>
+  </table>
+  
+  <!-- نمایش پیام خالی بودن -->
+  <div *ngIf="!isLoading && permissions.length === 0" class="empty">
+    هیچ مجوزی یافت نشد.
+  </div>
+</div>

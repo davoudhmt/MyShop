@@ -106,6 +106,47 @@ namespace Infra.Persistence.Repositories.Identity
         }
 
         /// <summary>
+        /// افزودن یک مجوز به نقش
+        /// </summary>
+        public async Task AddPermissionToRoleAsync(long roleId, long permissionId, long createBy)
+        {
+            var exists = await _db.RolePermissions
+                .AnyAsync(rp => rp.RoleId == roleId && rp.PermissionId == permissionId);
+
+            if (!exists)
+            {
+                var rolePermission = new RolePermission(createBy, roleId, permissionId);
+                await _db.RolePermissions.AddAsync(rolePermission);
+                await _db.SaveChangesAsync();
+            }
+        }
+
+        /// <summary>
+        /// حذف یک مجوز از نقش
+        /// </summary>
+        public async Task RemovePermissionFromRoleAsync(long roleId, long permissionId)
+        {
+            var rolePermission = await _db.RolePermissions
+                .FirstOrDefaultAsync(rp => rp.RoleId == roleId && rp.PermissionId == permissionId);
+
+            if (rolePermission is not null)
+            {
+                _db.RolePermissions.Remove(rolePermission);
+                await _db.SaveChangesAsync();
+            }
+        }
+
+        /// <summary>
+        /// بررسی وجود یک مجوز برای نقش
+        /// </summary>
+        public async Task<bool> HasPermissionAsync(long roleId, long permissionId)
+        {
+            return await _db.RolePermissions
+                .AsNoTracking()
+                .AnyAsync(rp => rp.RoleId == roleId && rp.PermissionId == permissionId);
+        }
+
+        /// <summary>
         /// افزودن نقش جدید
         /// </summary>
         public async Task AddAsync(Role role)

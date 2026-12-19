@@ -1,0 +1,54 @@
+<div class="login-container">
+  <h2>ورود به پنل مدیریت</h2>
+
+  <div *ngIf="errorMessage()" class="error-message">
+    {{ errorMessage() }}
+  </div>
+
+  <!-- مرحله ۱ -->
+  <div *ngIf="currentStep() === 1" class="form-step">
+    <label>شماره موبایل:</label>
+    <input type="text" [(ngModel)]="mobile" placeholder="09123456789" />
+    <button (click)="requestOtp()" [disabled]="isLoading()">
+      {{ isLoading() ? 'در حال ارسال...' : 'ارسال کد تأیید' }}
+    </button>
+  </div>
+
+  <!-- مرحله ۲ -->
+  <div *ngIf="currentStep() === 2" class="form-step">
+    <p>کد تأیید به شماره {{ mobile() }} ارسال شد.</p>
+    
+    <!--نمایش تایمر -->
+    <p style="text-align: center; color: #007bff; font-weight: bold; direction: ltr;">
+      Time Left: {{ timeLeft() }}s
+    </p>
+
+    <label>کد تأیید:</label>
+    <input type="text" [(ngModel)]="otpCode" placeholder="12345" />
+    <button (click)="verifyOtp()" [disabled]="isLoading()">
+      {{ isLoading() ? 'در حال تأیید...' : 'تأیید کد' }}
+    </button>
+    <button (click)="currentStep.set(1)" class="back-btn">بازگشت</button>
+  </div>
+
+    <!-- مرحله ۳: رمز عبور (یا تنظیم رمز اولیه) -->
+  <div *ngIf="currentStep() === 3" class="form-step">
+    <!-- اگر کاربر رمز دارد، عنوان متفاوت -->
+    <h3 *ngIf="hasPassword()">ورود با رمز عبور</h3>
+    <h3 *ngIf="!hasPassword()">تنظیم رمز عبور اولیه</h3>
+    
+    <label>رمز عبور:</label>
+    <input type="password" [(ngModel)]="password" placeholder="رمز عبور" />
+    
+    <!-- فیلد تکرار رمز فقط در صورتی که کاربر رمز ندارد نمایش داده می‌شود -->
+    <ng-container *ngIf="!hasPassword()">
+      <label style="margin-top: 10px; display: block;">تکرار رمز عبور:</label>
+      <input type="password" [(ngModel)]="confirmPassword" placeholder="تکرار رمز عبور" />
+    </ng-container>
+    
+    <button (click)="adminLogin()" [disabled]="isLoading()" style="margin-top: 15px;">
+      {{ isLoading() ? 'در حال ورود...' : 'ورود' }}
+    </button>
+    <button (click)="currentStep.set(2)" class="back-btn">بازگشت</button>
+  </div>
+</div>
